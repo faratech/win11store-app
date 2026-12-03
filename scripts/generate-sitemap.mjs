@@ -16,7 +16,8 @@ import { fileURLToPath } from 'node:url'
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const outPath = process.argv[2] ?? '/web/public_html/store-sitemap.xml'
-const catalog = JSON.parse(readFileSync(join(appDir, 'public/catalog.json'), 'utf8'))
+const catalogPath = process.argv[3] ?? join(appDir, 'public/catalog.json')
+const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'))
 
 const lastmod = `${catalog.updated}T00:00:00+00:00`
 const urls = [

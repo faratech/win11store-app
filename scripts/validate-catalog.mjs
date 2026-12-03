@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 
 const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const catalogPath = process.argv[2] ?? join(appDir, 'public/catalog.json')
-const publicDir = join(appDir, 'public')
+const publicDir = dirname(resolve(catalogPath))
 
 const errors = []
 const fail = msg => errors.push(msg)
