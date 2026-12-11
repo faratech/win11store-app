@@ -53,8 +53,7 @@ Notes on verifying these commands:
 
 - `npm run dev` is defined in [package.json](package.json) as `vite`; [vite.config.ts](vite.config.ts) sets `server.port` to `3001` with `host: true`. Open the URL Vite prints and the app will fetch `/catalog.json` from `public/`.
 - `npm run build` runs `tsc && vite build`. A successful build emits hashed entry assets (currently `index-[hash].js` / `index-[hash].css`) plus `dist/.vite/manifest.json` — the manifest matters in production, where the host-side deploy script resolves the entry chunk from it instead of guessing filenames.
-- **Install caveat (observed):** with the currently locked dependencies, a plain `npm ci` can fail with an `ERESOLVE` peer-dependency conflict (`typescript@^7` in the root project vs. `@typescript-eslint/*` peer ranges that cap TypeScript below 6.1). If you hit that, `npm ci --legacy-peer-deps` installs the locked tree and `npm run build` then succeeds. This is a dependency-metadata issue in the lockfile, not a step you can skip — the build itself type-checks with the installed TypeScript.
-- `npm run lint` exists (ESLint over `ts,tsx` with `--max-warnings 0`), but at the time of writing it does not pass: the installed ESLint 10 expects a flat `eslint.config.*` file while the repo still ships a legacy [.eslintrc.cjs](.eslintrc.cjs). Treat lint as currently broken until the config is migrated; do not assume a clean lint run.
+- `npm run lint` runs Oxlint with zero warnings allowed. Run `npm test` with a Node version supporting TypeScript type stripping to check theme synchronization.
 
 ## npm scripts
 
@@ -64,7 +63,8 @@ Every script below is copied exactly from the `scripts` field of [package.json](
 | --- | --- | --- |
 | `npm run dev` | `vite` | Vite dev server for standalone development (port 3001). |
 | `npm run build` | `tsc && vite build` | Type-check, then production build into `dist/` (with Vite manifest). |
-| `npm run lint` | `eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0` | ESLint over TypeScript sources (currently blocked — see Quick start). |
+| `npm run lint` | `oxlint --max-warnings 0` | Check source files with Oxlint. |
+| `npm test` | `node --test scripts/theme.test.mjs` | Check theme synchronization. |
 | `npm run preview` | `vite preview` | Preview the production build locally. |
 | `npm run validate-catalog` | `node scripts/validate-catalog.mjs` | Validate `public/catalog.json` (or a path passed as an argument) against schema and editorial policy. |
 | `npm run deploy` | `./build-full.sh` | Host-side full deploy (script not in this repo — see below). |
