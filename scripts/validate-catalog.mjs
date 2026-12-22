@@ -7,7 +7,8 @@
  * Amazon merchandising claims anywhere in catalog text. Product data that
  * needs those belongs in PA-API, which this store deliberately does not use.
  */
-import { readFileSync, existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -23,6 +24,14 @@ try {
   catalog = JSON.parse(readFileSync(catalogPath, 'utf8'))
 } catch (e) {
   console.error(`❌ ${catalogPath}: ${e.message}`)
+  process.exit(1)
+}
+
+const isObject = value => typeof value === 'object' && value !== null && !Array.isArray(value)
+const list = value => (Array.isArray(value) ? value : [])
+
+if (!isObject(catalog)) {
+  console.error(`❌ ${catalogPath}: the catalog must be a JSON object`)
   process.exit(1)
 }
 
@@ -50,6 +59,50 @@ const checkText = (where, value) => {
   }
 }
 
+const checkOptionalString = (where, value) => {
+  if (value === undefined) return
+  if (typeof value !== 'string') fail(`${where}: must be a string`)
+  checkText(where, value)
+}
+
+// React throws on an object child, so one bad entry would blank the store.
+const checkTextList = (where, value) => {
+  if (value === undefined) return
+  if (!Array.isArray(value)) {
+    fail(`${where}: must be an array of strings`)
+    return
+  }
+  value.forEach((entry, i) => {
+    if (typeof entry !== 'string' || !entry.trim()) fail(`${where}[${i}]: must be a non-empty string`)
+    checkText(`${where}[${i}]`, entry)
+  })
+}
+
+const isRealDate = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+}
+
+// Browser and server both resolve these against the store's asset folder, so
+// anything absolute or climbing out of it 404s even if the file exists here.
+const checkImageFile = (where, src) => {
+  if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) {
+    fail(`${where}: remote image "${src}" — catalog images must be local files under public/`)
+    return null
+  }
+  if (src.startsWith('/') || src.includes('\\') || src.split('/').includes('..')) {
+    fail(`${where}: "${src}" must be a relative path inside public/`)
+    return null
+  }
+  const path = join(publicDir, src)
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) {
+    fail(`${where}: file not found: public/${src}`)
+    return null
+  }
+  return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
 const requireString = (where, obj, key) => {
   if (typeof obj[key] !== 'string' || !obj[key].trim()) {
     fail(`${where}: missing or empty "${key}"`)
@@ -59,13 +112,17 @@ const requireString = (where, obj, key) => {
 }
 
 if (!Number.isInteger(catalog.version)) fail('catalog: "version" must be an integer')
-if (!/^\d{4}-\d{2}-\d{2}$/.test(catalog.updated ?? '')) fail('catalog: "updated" must be YYYY-MM-DD')
+if (!isRealDate(catalog.updated)) fail('catalog: "updated" must be a real date as YYYY-MM-DD')
 if (!Array.isArray(catalog.categories) || !catalog.categories.length) fail('catalog: "categories" must be a non-empty array')
 if (!Array.isArray(catalog.products)) fail('catalog: "products" must be an array')
 
 const slugs = new Set()
-for (const [i, cat] of (catalog.categories ?? []).entries()) {
-  const where = `categories[${i}]${cat?.slug ? ` (${cat.slug})` : ''}`
+for (const [i, cat] of list(catalog.categories).entries()) {
+  if (!isObject(cat)) {
+    fail(`categories[${i}]: must be an object`)
+    continue
+  }
+  const where = `categories[${i}]${cat.slug ? ` (${cat.slug})` : ''}`
   for (const key of ['slug', 'title', 'pageTitle', 'metaDescription', 'blurb']) {
     if (requireString(where, cat, key)) checkText(`${where}.${key}`, cat[key])
   }
@@ -80,14 +137,20 @@ for (const [i, cat] of (catalog.categories ?? []).entries()) {
 
 const ids = new Set()
 const asins = new Set()
-for (const [i, product] of (catalog.products ?? []).entries()) {
-  const where = `products[${i}]${product?.id ? ` (${product.id})` : ''}`
+for (const [i, product] of list(catalog.products).entries()) {
+  if (!isObject(product)) {
+    fail(`products[${i}]: must be an object`)
+    continue
+  }
+  const where = `products[${i}]${product.id ? ` (${product.id})` : ''}`
   for (const key of ['id', 'asin', 'category', 'title', 'blurb']) {
     if (requireString(where, product, key)) checkText(`${where}.${key}`, product[key])
   }
-  checkText(`${where}.description`, product.description)
+  checkOptionalString(`${where}.description`, product.description)
 
   if (typeof product.id === 'string') {
+    // Used as the DOM anchor in /store/{section}/#{id}.
+    if (!SLUG_RE.test(product.id)) fail(`${where}: id must match ${SLUG_RE}`)
     if (ids.has(product.id)) fail(`${where}: duplicate id`)
     ids.add(product.id)
   }
@@ -102,32 +165,39 @@ for (const [i, product] of (catalog.products ?? []).entries()) {
   if (!Array.isArray(product.features) || !product.features.length) {
     fail(`${where}: "features" must be a non-empty array`)
   } else {
-    product.features.forEach((f, j) => checkText(`${where}.features[${j}]`, f))
+    checkTextList(`${where}.features`, product.features)
   }
-  ;(product.notes ?? []).forEach((n, j) => checkText(`${where}.notes[${j}]`, n))
-  ;(product.badges ?? []).forEach((b, j) => checkText(`${where}.badges[${j}]`, b))
+  checkTextList(`${where}.notes`, product.notes)
+  checkTextList(`${where}.badges`, product.badges)
 
   if (!Array.isArray(product.images)) {
     fail(`${where}: "images" must be an array (empty is allowed)`)
   } else {
+    const seen = new Map()
     for (const [j, image] of product.images.entries()) {
       const imgWhere = `${where}.images[${j}]`
+      if (!isObject(image)) {
+        fail(`${imgWhere}: must be an object`)
+        continue
+      }
       if (!requireString(imgWhere, image, 'src')) continue
       requireString(imgWhere, image, 'alt')
       checkText(`${imgWhere}.alt`, image.alt)
-      checkText(`${imgWhere}.caption`, image.caption)
-      if (/^https?:\/\//.test(image.src)) {
-        fail(`${imgWhere}: remote image "${image.src}" — catalog images must be local files under public/`)
-      } else if (!existsSync(join(publicDir, image.src))) {
-        fail(`${imgWhere}: file not found: public/${image.src}`)
+      checkOptionalString(`${imgWhere}.caption`, image.caption)
+      if (image.thumb !== undefined && requireString(imgWhere, image, 'thumb')) {
+        checkImageFile(`${imgWhere}.thumb`, image.thumb)
       }
+      // By content, not name: the gallery would show the same photo twice.
+      const hash = checkImageFile(imgWhere, image.src)
+      if (hash && seen.has(hash)) fail(`${imgWhere}: same picture as images[${seen.get(hash)}]`)
+      if (hash) seen.set(hash, j)
     }
   }
 }
 
 // Featured ids must resolve.
-for (const cat of catalog.categories ?? []) {
-  for (const id of cat.featured ?? []) {
+for (const cat of list(catalog.categories)) {
+  for (const id of list(cat?.featured)) {
     if (!ids.has(id)) fail(`categories (${cat.slug}): featured id "${id}" matches no product`)
   }
 }

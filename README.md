@@ -51,9 +51,9 @@ npm run preview            # serve the production build locally
 
 Notes on verifying these commands:
 
-- `npm run dev` is defined in [package.json](package.json) as `vite`; [vite.config.ts](vite.config.ts) sets `server.port` to `3001` with `host: true`. Open the URL Vite prints and the app will fetch `/catalog.json` from `public/`.
+- `npm run dev` is defined in [package.json](package.json) as `vite`; [vite.config.ts](vite.config.ts) sets `server.port` to `3001` and binds to loopback only (`npm run dev -- --host` exposes it to the network). Open the URL Vite prints and the app will fetch `/catalog.json` from `public/`.
 - `npm run build` runs `tsc && vite build`. A successful build emits hashed entry assets (currently `index-[hash].js` / `index-[hash].css`) plus `dist/.vite/manifest.json` — the manifest matters in production, where the host-side deploy script resolves the entry chunk from it instead of guessing filenames.
-- `npm run lint` runs Oxlint with zero warnings allowed. Run `npm test` with a Node version supporting TypeScript type stripping to check theme synchronization.
+- `npm run lint` runs Oxlint with zero warnings allowed. Run `npm test` with a Node version supporting TypeScript type stripping to check theme synchronization and the catalog validator.
 
 ## npm scripts
 
@@ -88,7 +88,7 @@ The catalog is a single JSON file. Its TypeScript contract is [src/types/catalog
 | Field | Type | Required by validator | Notes |
 | --- | --- | --- | --- |
 | `version` | number | Yes — must be an integer | Catalog schema version. |
-| `updated` | string | Yes — must match `YYYY-MM-DD` | ISO date of the last editorial review; shown in the app footer. |
+| `updated` | string | Yes — must be a real date as `YYYY-MM-DD` | ISO date of the last editorial review; shown in the app footer. |
 | `categories` | `Category[]` | Yes — non-empty array | Store sections (Surface, Xbox, …). |
 | `products` | `Product[]` | Yes — must be an array (may be empty) | All product picks. |
 
@@ -107,7 +107,7 @@ The catalog is a single JSON file. Its TypeScript contract is [src/types/catalog
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `id` | string | Yes | Stable unique slug; used as the DOM anchor and quick-view key. Must be unique. |
+| `id` | string | Yes | Stable unique slug; used as the DOM anchor (`/store/{slug}/#{id}`) and quick-view key. Must match `/^[a-z0-9-]+$/` and be unique. |
 | `asin` | string | Yes | The only Amazon-derived field. Must match `/^B0[A-Z0-9]{8}$/` and be unique. Outbound URLs are built from it at render time — never store full retailer URLs. |
 | `category` | string | Yes | Must match a `Category.slug`. |
 | `title` | string | Yes | Product title. |
@@ -122,7 +122,8 @@ The catalog is a single JSON file. Its TypeScript contract is [src/types/catalog
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `src` | string | Yes | Must be a **local** file under `public/` (e.g. `images/foo.jpg`). Remote `http(s)://` URLs are rejected, and the file must exist at validation time. Paths are stored relative and prefixed with the asset base at render time. |
+| `src` | string | Yes | Must be a **local** file under `public/` (e.g. `images/foo.jpg`). Remote URLs, absolute paths and `..` are rejected, and the file must exist at validation time. Paths are stored relative and prefixed with the asset base at render time. |
+| `thumb` | string | Optional | Smaller copy for cards and gallery thumbnails, same path rules as `src`. The image viewer and `og:image` always use `src`. Assets are cached as immutable, so give a changed image a new filename. |
 | `alt` | string | Yes | Alt text. |
 | `caption` | string | Optional | Image caption. |
 | `source` | string | Optional | Provenance URL of the original asset (manufacturer page) — recorded for rights tracking, not rendered. |
@@ -170,7 +171,8 @@ Note that `asin` values must be real ASINs matching the `B0…` pattern above in
 
 - **Uniqueness** — category slugs, product `id`s, and ASINs must each be unique; `product.category` must match an existing category slug; `category.featured` ids must resolve to real products.
 - **Reserved slugs** — `home`, `pro`, and `m365` are rejected as category slugs. The XenForo controller 301-redirects those legacy sections (see `LEGACY_SECTIONS` in [Store.php](addon/Win11Store/Pub/Controller/Store.php)), so a category using one would be unreachable.
-- **Images are local** — every `images[].src` must exist under `public/`; remote URLs fail.
+- **Images are local** — every `images[].src` and `thumb` must be a relative path to an existing file under `public/`; the same picture twice in one product fails.
+- **Renderable text** — `features`, `notes` and `badges` must be arrays of non-empty strings.
 - **Amazon Associates editorial policy** — the store deliberately carries no prices, discounts, ratings, or Amazon merchandising claims (that data would belong in PA-API, which this store does not use). The validator scans catalog text fields (`title`, `blurb`, `description`, `features`, `notes`, `badges`, category text, image `alt`/`caption`, …) and fails the run on any of: a price (`$N`), a discount (`% off`), a savings claim (`save $N`), "Amazon's Choice", "Best Seller", a review count, or a star rating. Write editorial copy that avoids those patterns.
 
 Run validation before committing any catalog change; on the production host it also runs as a gate inside the deploy scripts.
@@ -210,6 +212,7 @@ win11store-app/
 │       └── ui/Modal.tsx        # Accessible modal primitive (portal) used by quick view
 ├── scripts/
 │   ├── validate-catalog.mjs    # Catalog schema + editorial-policy gate
+│   ├── *.test.mjs              # npm test: theme mirroring and the catalog gate
 │   └── generate-sitemap.mjs    # Store sitemap generator (invoked by host deploy scripts)
 ├── addon/
 │   ├── README.md               # Add-on ownership note (canonical source is addon/Win11Store/)
@@ -223,9 +226,9 @@ win11store-app/
 ### How the app runs
 
 1. **Entry** — [src/main.tsx](src/main.tsx) finds `#win11-store-root` (falling back to `#root`), reads the server-stamped `data-section` attribute so `/store/xbox/` opens on Xbox instead of the landing view, and renders `<App>` inside `ThemeProvider`.
-2. **Catalog loading** — [src/lib/catalog.ts](src/lib/catalog.ts) `loadCatalog()` first tries the inline `<script id="store-catalog">` JSON (production, zero extra requests); on parse failure or absence it fetches `${ASSET_BASE}catalog.json` with `cache: 'no-cache'`. A failed load shows a plain "catalog didn't load" message rather than a blank page.
+2. **Catalog loading** — [src/lib/catalog.ts](src/lib/catalog.ts) `readInlineCatalog()` parses the inline `<script id="store-catalog">` JSON synchronously, so the first render replaces the server-rendered list in one step (production, zero extra requests, no layout shift); on parse failure or absence `loadCatalog()` fetches `${ASSET_BASE}catalog.json` with `cache: 'no-cache'`. A failed load shows a plain "catalog didn't load" message rather than a blank page.
 3. **Routing** — [src/App.tsx](src/App.tsx) keeps the active section in state, seeds it from `data-section` or the `/store/{slug}/` path, intercepts plain left-clicks for client-side navigation (`pushState` + scroll to top) while leaving modified clicks to the real anchor, and syncs `document.title` and the canonical link per section. An unknown section falls back to the landing view on the client (the server 301s it on a full load).
-4. **Theming** — [src/contexts/ThemeContext.tsx](src/contexts/ThemeContext.tsx) mirrors XenForo's theme rather than owning one: it resolves `data-color-scheme` → `data-variation` → the XenForo `style_variation` cookie → `<html>` classes → `prefers-color-scheme`, writes the result back as a `.dark` class, and watches for changes. [src/index.css](src/index.css) deliberately imports Tailwind without its global preflight (a global reset previously broke the host forum's chrome), re-applying an equivalent reset scoped to `#win11-store-root` and the modal portal.
+4. **Theming** — [src/contexts/ThemeContext.tsx](src/contexts/ThemeContext.tsx) mirrors XenForo's theme rather than owning one: it resolves `data-color-scheme` → `data-variation` → the XenForo `style_variation` cookie → `prefers-color-scheme`, writes the result back as a `.dark` class and an inline `color-scheme`, and watches for changes. The inline boot script in [templates.xml](addon/Win11Store/_data/templates.xml) mirrors this order before first paint. [src/index.css](src/index.css) deliberately imports Tailwind without its global preflight (a global reset previously broke the host forum's chrome), re-applying an equivalent reset scoped to `.store-app` and the modal portal. The reset and utilities are unlayered on purpose: the forum's own CSS is unlayered and beats anything in an `@layer`. `space-y-*` does not work under this scoping; use `grid gap-*`.
 5. **Category colors** — [src/lib/categoryColor.ts](src/lib/categoryColor.ts) maps a slug to a `--wfs-cat-{slug}` CSS variable with an accent fallback, so adding a category to the catalog never requires a code change to render. [ProductCard.tsx](src/components/ProductCard.tsx) additionally picks a Lucide icon for known slugs (`surface`, `xbox`, `pc-upgrades`, `accessories`, `software`) with a generic fallback — display only, not a catalog constraint.
 
 Key dependencies (from [package.json](package.json)): React 19 + React DOM, Vite 8 with `@vitejs/plugin-react`, TypeScript, Tailwind CSS v4 (via `@tailwindcss/postcss`), `lucide-react` icons, and `clsx`. There is no router library, state library, or backend in this repo — routing and data loading are hand-rolled as described above.
@@ -243,7 +246,7 @@ The XenForo add-on source is owned by this repository at [addon/Win11Store/](add
 | [addon/Win11Store/_data/template_modifications.xml](addon/Win11Store/_data/template_modifications.xml) | `wf_store_suppress_default_meta` — suppresses XenForo's fallback OG/Twitter block on store pages so the store template's full set is not duplicated. |
 | [addon/Win11Store/hashes.json](addon/Win11Store/hashes.json) | File hashes for the add-on files above. |
 
-What `Store.php` does per request: 301-redirects the legacy sections `home`/`pro`/`m365` (the same slugs the catalog validator reserves), 301-redirects unknown sections to `/store/` instead of soft-404ing, canonicalizes section casing, loads the deployed catalog from `/js/Win11Store/catalog.json` (logging and rendering an empty catalog rather than erroring if it is unreadable), builds per-section meta/OG data and `CollectionPage` + `BreadcrumbList` JSON-LD (deliberately no Product/Offer nodes and no prices), and inlines the catalog JSON into the page with script-tag-safe escaping for the React loader.
+What `Store.php` does per request: 301-redirects the legacy sections `home`/`pro`/`m365` (the same slugs the catalog validator reserves), 301-redirects unknown sections to `/store/` instead of soft-404ing, canonicalizes section casing, loads the deployed catalog from `/js/Win11Store/catalog.json` (if it is unreadable, logs the error, renders the landing page without an inline catalog so the client can fetch it, and redirects category pages temporarily rather than permanently), builds per-section meta/OG data and `CollectionPage` + `BreadcrumbList` JSON-LD (deliberately no Product/Offer nodes and no prices), and inlines the catalog JSON into the page with script-tag-safe escaping for the React loader.
 
 ### Exporting the add-on (`deploy-addon.sh`)
 
@@ -258,7 +261,8 @@ As evidenced by [deploy-addon.sh](deploy-addon.sh), the script:
 - resolves the repo root from its own location and requires `addon/Win11Store/` to exist there;
 - targets `${ADDON_DEST:-/web/public_html/src/addons/Win11Store/}` — override with the `ADDON_DEST` environment variable;
 - **refuses any destination other than `/web/public_html/src/addons/Win11Store/`** (with or without trailing slash) as a safety check;
-- creates the destination and syncs with `rsync -a --delete --exclude='.git'`, then prints the export destination.
+- stages the export and carries over the asset filenames from the currently deployed `Store.php`, so exporting the add-on never changes which storefront bundle is live;
+- creates the destination and syncs with `rsync --checksum --delete` without changing directory ownership, then prints the export destination.
 
 That destination allow-list is hardcoded — if your XenForo root differs, you must edit the script's `case` check; `ADDON_DEST` alone cannot point it elsewhere. After exporting, install/upgrade the add-on through XenForo as usual. Note the two asset filenames hard-coded in `Store.php` (`index-*.css` / `index-*.js` under `/js/Win11Store/`) are rewritten on the host by `update-controller.sh` after each SPA deploy — keep their `'css' => '/js/Win11Store/index-…'` shape if you edit that file.
 
@@ -268,7 +272,7 @@ Putting the evidenced pieces together, a production deploy works like this (the 
 
 1. The storefront is built (`tsc && vite build`), producing hashed assets and `dist/.vite/manifest.json`; assets are served under `/js/Win11Store/` alongside the deployed `catalog.json` and product images.
 2. The catalog is gated by [scripts/validate-catalog.mjs](scripts/validate-catalog.mjs) and the sitemap regenerated by [scripts/generate-sitemap.mjs](scripts/generate-sitemap.mjs) (URLs derived from the same catalog that drives the controller's route whitelist, written atomically via temp-file + rename).
-3. The XenForo controller serves `/store/` and `/store/{slug}/`, server-renders meta, JSON-LD, and a fallback product list for crawlers and no-JS clients, stamps `data-section` on `#win11-store-root`, and inlines the catalog as `<script id="store-catalog">` so hydration needs no extra request.
+3. The XenForo controller serves `/store/` and `/store/{slug}/`, server-renders meta, JSON-LD, an intro, and a fallback product list for crawlers and no-JS clients, stamps `data-section` on `#win11-store-root`, and inlines the catalog as `<script id="store-catalog">` so hydration needs no extra request.
 4. The React app hydrates, mirrors XenForo's light/dark theme, and takes over navigation client-side; outbound Amazon links are generated from ASINs with the affiliate tag at click-render time.
 5. The add-on itself reaches the XenForo installation only via `./deploy-addon.sh` (see above) — building the SPA does not deploy the add-on or vice versa.
 
