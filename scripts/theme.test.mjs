@@ -2,33 +2,54 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyThemeMode, resolveActualMode } from '../src/contexts/theme.ts'
 
-test('mirrored dark mode follows later system changes without ignoring site preferences', () => {
-  let dark = true
-  const classes = new Set()
-  const html = {
-    getAttribute: () => null,
-    classList: {
-      contains: name => classes.has(name),
-      toggle: (name, on) => on ? classes.add(name) : classes.delete(name),
+/** Minimal <html>, cookie and media query; `page` is mutated by the tests. */
+const withPage = (run, { classes = [], cookie = '', attributes = {}, systemDark = true } = {}) => {
+  const page = { classes: new Set(classes), attributes, systemDark, style: {} }
+  globalThis.document = {
+    cookie,
+    documentElement: {
+      style: page.style,
+      getAttribute: name => page.attributes[name] ?? null,
+      classList: {
+        contains: name => page.classes.has(name),
+        toggle: (name, on) => on ? page.classes.add(name) : page.classes.delete(name),
+      },
     },
   }
-  globalThis.document = { documentElement: html, cookie: '' }
-  globalThis.window = { matchMedia: () => ({ matches: dark }) }
+  globalThis.window = { matchMedia: () => ({ matches: page.systemDark }) }
   try {
-    applyThemeMode(resolveActualMode())
-    applyThemeMode(resolveActualMode())
-    assert.ok(classes.has('dark'))
-    dark = false
-    assert.equal(resolveActualMode(), 'light')
-    applyThemeMode(resolveActualMode())
-    assert.ok(!classes.has('dark'))
-    classes.add('dark')
-    applyThemeMode(resolveActualMode())
-    assert.equal(resolveActualMode(), 'dark')
-    globalThis.document.cookie = 'xf_style_variation=%ZZ; style_variation=%64efault'
-    assert.equal(resolveActualMode(), 'light')
+    run(page)
   } finally {
     delete globalThis.document
     delete globalThis.window
   }
+}
+
+test('follows a system change even though the boot script already added .dark', () => {
+  withPage(page => {
+    applyThemeMode(resolveActualMode())
+    assert.ok(page.classes.has('dark'))
+    page.systemDark = false
+    assert.equal(resolveActualMode(), 'light')
+    applyThemeMode(resolveActualMode())
+    assert.ok(!page.classes.has('dark'))
+  }, { classes: ['dark'] })
+})
+
+test('keeps the inline color-scheme from the boot script in step', () => {
+  withPage(page => {
+    page.style.colorScheme = 'dark'
+    page.attributes = { 'data-variation': 'default', 'data-color-scheme': 'light' }
+    applyThemeMode(resolveActualMode())
+    assert.equal(page.style.colorScheme, 'light')
+  }, { classes: ['dark'] })
+})
+
+test('a site preference wins over the system, and an unreadable cookie is skipped', () => {
+  withPage(() => {
+    assert.equal(resolveActualMode(), 'light')
+    document.cookie = 'xf_style_variation=alternate'
+    window.matchMedia = () => ({ matches: false })
+    assert.equal(resolveActualMode(), 'dark')
+  }, { cookie: 'xf_style_variation=%ZZ; style_variation=%64efault' })
 })

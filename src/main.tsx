@@ -14,7 +14,11 @@ if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
       <ThemeProvider>
-        <App initialSection={initialSection} />
+        {/* index.css scopes the reset and every utility to this class. It is not
+            on the root itself, so the server-rendered fallback stays unstyled by it. */}
+        <div className="store-app">
+          <App initialSection={initialSection} />
+        </div>
       </ThemeProvider>
     </React.StrictMode>,
   )

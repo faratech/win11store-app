@@ -1,5 +1,7 @@
 export interface CatalogImage {
   src: string
+  /** Smaller copy for cards and gallery thumbnails; the viewer and og:image use src. */
+  thumb?: string
   alt: string
   caption?: string
   /** Provenance URL of the original asset (manufacturer page) — not rendered. */

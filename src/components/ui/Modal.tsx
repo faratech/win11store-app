@@ -10,6 +10,8 @@ interface ModalProps {
   children: React.ReactNode
   size?: 'md' | 'lg' | 'xl'
   className?: string
+  /** Extra shortcuts. Runs on the dialog, so it works before anything inside has focus. */
+  onKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void
 }
 
 const FOCUSABLE = [
@@ -66,6 +68,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   size = 'lg',
   className,
+  onKeyDown,
 }) => {
   const dialogRef = useRef<HTMLDivElement>(null)
   const restoreFocusRef = useRef<HTMLElement | null>(null)
@@ -73,28 +76,36 @@ export const Modal: React.FC<ModalProps> = ({
 
   // Escape, and a Tab trap so focus cannot wander into the page behind.
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    // React bubbles events out of a nested dialog's portal; that dialog owns them.
+    if (!dialogRef.current?.contains(event.target as Node)) return
+
     if (event.key === 'Escape') {
       event.stopPropagation()
       onClose()
       return
     }
-    if (event.key !== 'Tab') return
+    if (event.key !== 'Tab') {
+      onKeyDown?.(event)
+      return
+    }
 
-    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE)
-    if (!focusable?.length) return
+    const focusable = dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)
+    if (!focusable.length) return
 
     const first = focusable[0]
     const last = focusable[focusable.length - 1]
     const active = document.activeElement
 
-    if (event.shiftKey && active === first) {
+    // Focus starts on the dialog itself (and returns there after a click on
+    // plain content), so stepping back from it has to wrap as well.
+    if (event.shiftKey && (active === first || active === dialogRef.current)) {
       event.preventDefault()
       last.focus()
     } else if (!event.shiftKey && active === last) {
       event.preventDefault()
       first.focus()
     }
-  }, [onClose])
+  }, [onClose, onKeyDown])
 
   useEffect(() => {
     if (!isOpen) return
@@ -142,23 +153,23 @@ export const Modal: React.FC<ModalProps> = ({
             className,
           )}
         >
-          {title && (
-            <div className="flex items-center justify-between px-6 py-4 border-b border-edge">
+          <div className="flex items-center gap-4 px-6 py-4 border-b border-edge">
+            {title && (
               <h2 id={titleId} className="text-xl font-semibold font-display text-ink">
                 {title}
               </h2>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close dialog"
-                className="p-1 rounded-md text-ink2 hover:bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          )}
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close dialog"
+              className="ml-auto shrink-0 p-1 rounded-md text-ink2 hover:bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
           <div className="p-6 max-h-[75vh] overflow-y-auto">{children}</div>
         </div>
       </div>

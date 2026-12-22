@@ -18,7 +18,7 @@ const ProductQuickView: React.FC<ProductQuickViewProps> = ({ product, onClose })
     size="xl"
   >
     {product && (
-      <div className="space-y-6">
+      <div className="grid gap-6">
         {product.description && (
           <p className="text-sm leading-relaxed text-ink2">{product.description}</p>
         )}
@@ -27,7 +27,7 @@ const ProductQuickView: React.FC<ProductQuickViewProps> = ({ product, onClose })
           <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
             What you get
           </h3>
-          <ul className="space-y-1.5">
+          <ul className="grid gap-1.5">
             {product.features.map(feature => (
               <li key={feature} className="flex items-start gap-2 text-sm text-ink2">
                 <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
@@ -43,7 +43,7 @@ const ProductQuickView: React.FC<ProductQuickViewProps> = ({ product, onClose })
               <AlertCircle className="h-4 w-4 text-accent" aria-hidden="true" />
               Worth knowing before you buy
             </h3>
-            <ul className="space-y-1 text-sm text-ink2">
+            <ul className="grid gap-1 text-sm text-ink2">
               {product.notes.map(note => (
                 <li key={note} className="flex items-start gap-2">
                   <span className="text-muted" aria-hidden="true">•</span>

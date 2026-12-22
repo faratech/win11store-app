@@ -20,7 +20,7 @@ const StoreHome: React.FC<StoreHomeProps> = ({ catalog, onNavigate, onDetails })
       {/* Hero: quiet Mica-style panel, the thesis in one line. */}
       <section
         aria-labelledby="store-heading"
-        className="rounded-lg border border-edge bg-panel/85 p-8 shadow-[var(--shadow-depth)] backdrop-blur-md sm:p-10"
+        className="rounded-lg border border-edge bg-panel/95 p-8 shadow-[var(--shadow-depth)] backdrop-blur-md sm:p-10"
       >
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
           WindowsForum Store

@@ -2,7 +2,7 @@ import React from 'react'
 import { Check, ExternalLink, Gamepad2, Laptop, MemoryStick, Mouse, Package } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { amazonUrl } from '../lib/affiliate'
-import { imageUrl } from '../lib/catalog'
+import { thumbUrl } from '../lib/catalog'
 import { categoryColor } from '../lib/categoryColor'
 import type { Product } from '../types/catalog'
 
@@ -37,15 +37,14 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, categoryTitle, onDet
     >
       {cover ? (
         // White tile in both themes — product photography standard, and most
-        // manufacturer heroes are shot on white.
-        <div className="aspect-[4/3] bg-white">
-          <img
-            src={imageUrl(cover.src)}
-            alt={cover.alt}
-            loading="lazy"
-            className="h-full w-full object-contain p-4"
-          />
-        </div>
+        // manufacturer heroes are shot on white. The ratio belongs on the image:
+        // on a wrapper, a square photo stretches it and the cards go uneven.
+        <img
+          src={thumbUrl(cover)}
+          alt={cover.alt}
+          loading="lazy"
+          className="aspect-[4/3] w-full bg-white object-contain p-4"
+        />
       ) : (
         // No photo yet: a quiet category-tinted band instead of a scraped image.
         <div
@@ -64,7 +63,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, categoryTitle, onDet
       <div className="flex flex-1 flex-col p-5">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span
-            className="rounded-sm px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white"
+            className="rounded-sm px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-on-accent"
             style={{ backgroundColor: railColor }}
           >
             {categoryTitle}
@@ -84,7 +83,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, categoryTitle, onDet
         </h3>
         <p className="mt-1 text-sm text-muted">{product.blurb}</p>
 
-        <ul className="mt-3 space-y-1.5">
+        <ul className="mt-3 grid gap-1.5">
           {product.features.slice(0, 3).map(feature => (
             <li key={feature} className="flex items-start gap-2 text-sm text-ink2">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />

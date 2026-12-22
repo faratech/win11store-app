@@ -26,15 +26,16 @@ const rows: ComparisonRow[] = [
 const Cell: React.FC<{ on: boolean }> = ({ on }) => (
   <td className="p-3 text-center">
     {on ? (
-      <Check className="mx-auto h-5 w-5 text-accent" aria-label="Included" />
+      <Check className="mx-auto h-5 w-5 text-accent" aria-hidden="true" />
     ) : (
-      <span className="text-muted" aria-label="Not included">—</span>
+      <span className="text-muted" aria-hidden="true">—</span>
     )}
+    <span className="sr-only">{on ? 'Included' : 'Not included'}</span>
   </td>
 )
 
 const ComparisonTable: React.FC = () => (
-  <div className="overflow-x-auto rounded-lg border border-edge bg-panel shadow-[var(--shadow-depth)]">
+  <div className="relative overflow-x-auto rounded-lg border border-edge bg-panel shadow-[var(--shadow-depth)]">
     <table className="w-full min-w-[560px] text-sm">
       <caption className="sr-only">Feature comparison of Windows 11 Home, Windows 11 Pro, and Microsoft 365</caption>
       <thead>

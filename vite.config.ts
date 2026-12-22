@@ -5,7 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3001,
-    host: true
+    // Loopback only; `vite --host` exposes it to the network.
+    host: '127.0.0.1'
   },
   build: {
     outDir: 'dist',

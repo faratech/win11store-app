@@ -20,7 +20,7 @@ const CategoryPage: React.FC<CategoryPageProps> = ({ catalog, slug, onDetails })
 
   return (
     <section aria-labelledby={`section-${slug}`}>
-      <header className="mb-6">
+      <header className="mb-6 rounded-lg border border-edge bg-panel/95 p-6 shadow-[var(--shadow-depth)] backdrop-blur-md sm:p-8">
         <h1 id={`section-${slug}`} className="text-3xl font-semibold font-display text-ink">
           {category.title}
         </h1>
@@ -46,7 +46,7 @@ const CategoryPage: React.FC<CategoryPageProps> = ({ catalog, slug, onDetails })
       )}
 
       {slug === 'software' && (
-        <div className="mt-12 space-y-10">
+        <div className="mt-12 grid gap-10">
           <div>
             <h2 className="mb-4 text-2xl font-semibold font-display text-ink">
               Which license fits?

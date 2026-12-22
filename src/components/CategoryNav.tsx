@@ -39,7 +39,7 @@ const CategoryNav: React.FC<CategoryNavProps> = ({ categories, activeSection, on
           className={clsx(
             'rounded-md px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent',
             active
-              ? 'text-white'
+              ? 'text-on-accent'
               : 'border border-edge bg-panel text-ink2 hover:bg-panel-alt',
           )}
           style={active ? { backgroundColor: categoryColor(category.slug) } : undefined}

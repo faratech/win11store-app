@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { DISCLOSURE_FOOTER } from './lib/affiliate'
-import { getCategory, loadCatalog } from './lib/catalog'
+import { getCategory, loadCatalog, readInlineCatalog } from './lib/catalog'
 import CategoryNav from './components/CategoryNav'
 import CategoryPage from './components/CategoryPage'
 import ProductQuickView from './components/ProductQuickView'
@@ -30,24 +30,41 @@ const syncDocumentMeta = (catalog: Catalog, slug: string) => {
 }
 
 const App: React.FC<AppProps> = ({ initialSection }) => {
-  const [catalog, setCatalog] = useState<Catalog | null>(null)
+  const [catalog, setCatalog] = useState<Catalog | null>(readInlineCatalog)
   const [loadFailed, setLoadFailed] = useState(false)
   const [activeSection, setActiveSection] = useState(initialSection || sectionFromPath())
   const [quickView, setQuickView] = useState<Product | null>(null)
 
-  useEffect(() => {
-    loadCatalog().then(setCatalog).catch(() => setLoadFailed(true))
-  }, [])
+  // A section that vanished from the catalog after a client-side nav simply
+  // falls back to the landing view; the server 301s it on a full load.
+  const section = catalog && getCategory(catalog, activeSection) ? activeSection : ''
+  const ready = catalog !== null
 
   useEffect(() => {
-    const onPopState = () => setActiveSection(sectionFromPath())
+    if (ready) return
+    loadCatalog().then(setCatalog).catch(() => setLoadFailed(true))
+  }, [ready])
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveSection(sectionFromPath())
+      setQuickView(null)
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
   useEffect(() => {
-    if (catalog) syncDocumentMeta(catalog, activeSection)
-  }, [catalog, activeSection])
+    if (catalog) syncDocumentMeta(catalog, section)
+  }, [catalog, section])
+
+  // The JSON-LD links to /store/{section}/#{product-id}, but those ids only
+  // exist once the cards render, after the browser has given up on the hash.
+  useEffect(() => {
+    if (ready && window.location.hash.length > 1) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
+    }
+  }, [ready])
 
   const navigate = useCallback((slug: string, event: React.MouseEvent) => {
     // Leave modified clicks (new tab, middle-click) to the real anchor.
@@ -55,7 +72,9 @@ const App: React.FC<AppProps> = ({ initialSection }) => {
       return
     }
     event.preventDefault()
-    window.history.pushState({}, '', `/store/${slug ? `${slug}/` : ''}`)
+    const path = `/store/${slug ? `${slug}/` : ''}`
+    // Re-clicking the current section scrolls up without adding a history entry.
+    if (window.location.pathname !== path) window.history.pushState({}, '', path)
     setActiveSection(slug)
     window.scrollTo({ top: 0 })
   }, [])
@@ -71,10 +90,6 @@ const App: React.FC<AppProps> = ({ initialSection }) => {
   }
 
   if (!catalog) return null
-
-  // A section that vanished from the catalog after a client-side nav simply
-  // falls back to the landing view; the server 301s it on a full load.
-  const section = getCategory(catalog, activeSection) ? activeSection : ''
 
   return (
     <div className="mx-auto max-w-[1280px] px-4 py-8">
@@ -94,7 +109,7 @@ const App: React.FC<AppProps> = ({ initialSection }) => {
 
       <ProductQuickView product={quickView} onClose={() => setQuickView(null)} />
 
-      <footer className="mt-16 border-t border-edge pt-6 text-center text-xs text-muted">
+      <footer className="mt-16 rounded-lg border border-edge bg-panel/95 p-6 text-center text-xs text-muted shadow-[var(--shadow-depth)] backdrop-blur-md">
         <p>{DISCLOSURE_FOOTER}</p>
         <p className="mt-1">Windows, Surface, and Xbox are trademarks of Microsoft Corporation.</p>
         <p className="mt-1">Catalog last reviewed {catalog.updated}.</p>

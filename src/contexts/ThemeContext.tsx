@@ -10,12 +10,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     mediaQuery.addEventListener('change', update)
 
-    // Our own `.dark` write re-fires this observer once; it resolves to the
-    // same mode and the same-value setState settles, so there is no loop.
     const observer = new MutationObserver(update)
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-variation', 'data-color-scheme', 'class'],
+      attributeFilter: ['data-variation', 'data-color-scheme'],
     })
 
     return () => {

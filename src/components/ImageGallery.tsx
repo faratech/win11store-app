@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Modal } from './ui/Modal'
-import { imageUrl } from '../lib/catalog'
+import { imageUrl, thumbUrl } from '../lib/catalog'
 import type { CatalogImage } from '../types/catalog'
 
 interface ImageGalleryProps {
@@ -31,6 +31,7 @@ const ImageGallery: React.FC<ImageGalleryProps> = ({ images, productTitle }) => 
   if (!images.length) return null
 
   const open = openIndex === null ? null : images[openIndex]
+  const hasSeveral = images.length > 1
 
   return (
     <>
@@ -43,7 +44,7 @@ const ImageGallery: React.FC<ImageGalleryProps> = ({ images, productTitle }) => 
             className="group relative overflow-hidden rounded-md border border-edge bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <img
-              src={imageUrl(image.src)}
+              src={thumbUrl(image)}
               alt={image.alt}
               loading="lazy"
               className="aspect-[4/3] w-full bg-white object-contain transition-transform duration-150 group-hover:scale-[1.03] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
@@ -62,35 +63,42 @@ const ImageGallery: React.FC<ImageGalleryProps> = ({ images, productTitle }) => 
         onClose={() => setOpenIndex(null)}
         ariaLabel={`${productTitle} image viewer`}
         size="xl"
+        onKeyDown={hasSeveral ? handleKeyDown : undefined}
       >
         {open && (
-          <div onKeyDown={handleKeyDown}>
+          <div>
             <img
               src={imageUrl(open.src)}
               alt={open.alt}
               className="mx-auto max-h-[60vh] w-auto rounded-md"
             />
-            <div className="mt-4 flex items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={() => step(-1)}
-                aria-label="Previous image"
-                className="rounded-md border border-edge p-2 text-ink2 hover:bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-              </button>
+            <div className={`mt-4 flex items-center gap-4 ${hasSeveral ? 'justify-between' : 'justify-center'}`}>
+              {hasSeveral && (
+                <button
+                  type="button"
+                  onClick={() => step(-1)}
+                  aria-label="Previous image"
+                  className="rounded-md border border-edge p-2 text-ink2 hover:bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                </button>
+              )}
               <p className="text-center text-sm text-muted">
                 {open.caption ?? open.alt}
-                <span className="ml-2 tabular-nums">({(openIndex ?? 0) + 1}/{images.length})</span>
+                {hasSeveral && (
+                  <span className="ml-2 tabular-nums">({(openIndex ?? 0) + 1}/{images.length})</span>
+                )}
               </p>
-              <button
-                type="button"
-                onClick={() => step(1)}
-                aria-label="Next image"
-                className="rounded-md border border-edge p-2 text-ink2 hover:bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <ChevronRight className="h-5 w-5" aria-hidden="true" />
-              </button>
+              {hasSeveral && (
+                <button
+                  type="button"
+                  onClick={() => step(1)}
+                  aria-label="Next image"
+                  className="rounded-md border border-edge p-2 text-ink2 hover:bg-panel-alt focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
         )}
