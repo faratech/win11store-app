@@ -19,7 +19,8 @@ class Store extends AbstractController
 
     public function actionIndex(ParameterBag $params)
     {
-        $catalog = $this->loadCatalog();
+        $loaded = $this->loadCatalog();
+        $catalog = $loaded ?? ['categories' => [], 'products' => []];
         $base = \XF::options()->boardUrl . '/store/';
 
         $raw = (string) $params->section;
@@ -31,6 +32,13 @@ class Store extends AbstractController
             {
                 $target = self::LEGACY_SECTIONS[$section];
                 return $this->redirectPermanently($base . ($target !== '' ? $target . '/' : ''));
+            }
+
+            if ($loaded === null)
+            {
+                // Every slug looks unknown without a catalog, so a 301 here would
+                // tell crawlers that real categories are gone for good.
+                return $this->redirect($base);
             }
 
             $validSlugs = array_column($catalog['categories'] ?? [], 'slug');
@@ -64,7 +72,8 @@ class Store extends AbstractController
             'categories'      => $catalog['categories'] ?? [],
             'sectionProducts' => $sectionProducts,
             'jsonLd'          => $this->buildJsonLd($catalog, $section, $meta, $sectionProducts),
-            'catalogJson'     => $this->encodeForScriptTag($catalog),
+            // Left empty on a failed load, so the client tries catalog.json itself.
+            'catalogJson'     => $loaded === null ? '' : $this->encodeForScriptTag($catalog),
         ]);
         $view->setPageParams([
             'pageTitle'       => $meta['title'],
@@ -79,10 +88,10 @@ class Store extends AbstractController
 
     /**
      * The deployed catalog is the single source of truth (shipped alongside the
-     * SPA assets by build-full.sh / update-catalog.sh). On any failure the page
-     * still renders — landing view, empty catalog — rather than 500ing.
+     * SPA assets by build-full.sh / update-catalog.sh). Null on any failure: the
+     * landing page still renders rather than 500ing.
      */
-    protected function loadCatalog(): array
+    protected function loadCatalog(): ?array
     {
         $path = \XF::getRootDirectory() . '/js/Win11Store/catalog.json';
 
@@ -103,7 +112,7 @@ class Store extends AbstractController
         catch (\Throwable $e)
         {
             \XF::logError('Win11Store catalog load failed: ' . $e->getMessage());
-            return ['categories' => [], 'products' => []];
+            return null;
         }
     }
 
@@ -121,6 +130,7 @@ class Store extends AbstractController
                     return [
                         'title'        => $category['pageTitle'] ?? $category['title'],
                         'heading'      => $category['title'],
+                        'intro'        => $category['blurb'] ?? '',
                         'description'  => $category['metaDescription'] ?? '',
                         'canonical'    => $base . $section . '/',
                         'ogImage'      => $og['url'],
@@ -136,6 +146,7 @@ class Store extends AbstractController
         return [
             'title'        => 'WindowsForum Store — Curated Windows Hardware & Software',
             'heading'      => 'WindowsForum Store',
+            'intro'        => 'Hand-picked Surface hardware, Xbox gear, Windows 11-ready upgrades, and genuine Microsoft licenses — curated by the forum, bought on Amazon.',
             'description'  => 'Hand-picked Surface hardware, Xbox gear, Windows 11-ready PC upgrades, and genuine Microsoft licenses — curated by the WindowsForum community.',
             'canonical'    => $base,
             'ogImage'      => $og['url'],

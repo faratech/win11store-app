@@ -9,7 +9,7 @@
     <script>
     // Resolve dark mode BEFORE first paint (the React ThemeContext applies
     // `.dark` only after mount — without this, dark-mode visitors see the
-    // light theme flash in). Mirrors src/contexts/ThemeContext.tsx; keep in step.
+    // light theme flash in). Mirrors src/contexts/theme.ts; keep in step.
     (function () {
         var d = document.documentElement;
         try {
@@ -26,9 +26,11 @@
                 var m = document.cookie.match(new RegExp('(?:^|;\\s*)' + prefix + 'style_variation=([^;]*)'))
                     || document.cookie.match(/(?:^|;\s*)style_variation=([^;]*)/);
                 if (m) {
-                    var val = decodeURIComponent(m[1]);
-                    if (val === 'alternate') mode = 'dark';
-                    else if (val === 'default') mode = 'light';
+                    try {
+                        var val = decodeURIComponent(m[1]);
+                        if (val === 'alternate') mode = 'dark';
+                        else if (val === 'default') mode = 'light';
+                    } catch (e) {} // unreadable cookie: use the system preference
                 }
             }
             if (!mode) mode = (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
@@ -70,6 +72,8 @@
     <style>
         /* SSR fallback styling — replaced wholesale once the SPA hydrates.
            Rides XF theme vars so light and dark variations both stay legible. */
+        /* Keeps the footer below the fold while the SPA replaces the shorter list. */
+        #win11-store-root { min-height: 100vh; }
         .ws-ssr {
             max-width: 1280px;
             margin: 1.5rem auto 2rem;
@@ -77,6 +81,7 @@
             color: var(--xf-textColor, #1d1d1d);
         }
         .ws-ssr h1 { font-size: 1.6rem; margin: 0.75rem 0; font-weight: 600; }
+        .ws-ssr-intro { max-width: 48rem; margin: 0 0 1rem; font-size: 1rem; line-height: 1.5; }
         .ws-ssr-nav {
             display: flex;
             flex-wrap: wrap;
@@ -114,6 +119,7 @@
             </xf:foreach>
         </nav>
         <h1>{$meta.heading}</h1>
+        <xf:if is="$meta.intro"><p class="ws-ssr-intro">{$meta.intro}</p></xf:if>
         <xf:if is="$sectionProducts is not empty">
             <ul class="ws-ssr-list">
                 <xf:foreach loop="$sectionProducts" value="$product">
